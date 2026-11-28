@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Analizador de Fourier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+/* Layout: banda superior con la definición de la señal y su gráfica lado a lado; debajo, coeficientes, serie y comparación en franjas anchas */
+:root{
+  --bg:#f3f4f1; --card:#ffffff; --ink:#1b211f; --soft:#5f6b66; --rule:#dde2de; --tint:#eef3f1; --field:#fafbfa;
+  --teal:#0f766e; --teal-soft:#d9efeb; --amber:#c2410c; --bar:#0f766e; --bad:#b42318;
+  --head:"Manrope",system-ui,sans-serif; --text:"IBM Plex Sans",system-ui,sans-serif; --code:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101413; --card:#171d1b; --ink:#e7ecea; --soft:#9aa7a2; --rule:#2a3330; --tint:#1b2422; --field:#121816;
+  --teal:#2dd4bf; --teal-soft:#123532; --amber:#fb923c; --bar:#2dd4bf; --bad:#ff8a80; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101413; --card:#171d1b; --ink:#e7ecea; --soft:#9aa7a2; --rule:#2a3330; --tint:#1b2422; --field:#121816;
+  --teal:#2dd4bf; --teal-soft:#123532; --amber:#fb923c; --bar:#2dd4bf; --bad:#ff8a80; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--text)}
+.shell{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header .shell{padding-block:30px 8px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font:700 clamp(28px,4.4vw,40px)/1.1 var(--head);margin:0;letter-spacing:-.01em}
+h1 em{font-style:normal;color:var(--teal)}
+.tag{font:500 13px var(--code);color:var(--soft)}
+main.shell{display:grid;gap:20px;padding-block:18px 48px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:22px;min-width:0}
+.step{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.step b{font:700 13px var(--code);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--teal);color:var(--card)}
+.step h2{font:700 19px/1.25 var(--head);margin:0}
+.split{display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:980px){.split{grid-template-columns:minmax(0,430px) minmax(0,1fr)}.split.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--soft)}
+input[type=text],input[type=number],select{font:14px var(--code);color:var(--ink);background:var(--field);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;width:100%;min-width:0}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+input.bad{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+table.steps{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:13px;margin-top:10px}
+table.steps th{font-weight:500;color:var(--soft);text-align:left;padding:0 4px}
+table.steps td{padding:0 4px}
+table.steps td.k{font:500 12px var(--code);color:var(--soft);width:2em}
+button{font:500 13px var(--text);color:var(--ink);background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--soft)}
+button.main{background:var(--teal);border-color:var(--teal);color:var(--card)}
+button.x{padding:4px 9px;color:var(--soft)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.msg{color:var(--bad);font-size:13px;margin:8px 0 0;min-height:1.2em}
+.help{font-size:12px;color:var(--soft);margin:6px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font:12px var(--code);background:var(--tint);border-radius:999px;padding:4px 10px;color:var(--ink)}
+.chip i{font-style:normal;color:var(--soft)}
+.math{overflow-x:auto;overflow-y:hidden;min-width:0}
+.math .katex-display{margin:.35em 0}
+.cap{font:500 11px/1.4 var(--code);letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:14px 0 4px}
+.plot{position:relative;height:300px;min-width:0}
+.plot.tall{height:360px}
+.res{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.res div{background:var(--teal-soft);border-radius:10px;padding:6px 14px;min-width:0}
+.scroll{max-height:300px;overflow:auto;border:1px solid var(--rule);border-radius:10px}
+table.vals{width:100%;border-collapse:collapse;font:13px var(--code);font-variant-numeric:tabular-nums}
+table.vals th{position:sticky;top:0;background:var(--card);padding:7px 12px;text-align:right;font:500 12px var(--text);color:var(--soft);border-bottom:1px solid var(--rule)}
+table.vals td{padding:4px 12px;text-align:right;border-bottom:1px solid var(--tint)}
+table.vals th:first-child,table.vals td:first-child{text-align:left}
+.nctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:12px}
+.nctl input[type=number]{width:84px;text-align:center}
+.nctl input[type=range]{width:240px;max-width:55vw;accent-color:var(--teal)}
+.meter{display:grid;gap:4px;min-width:200px;font-size:13px;color:var(--soft)}
+.meter .track{height:8px;border-radius:999px;background:var(--tint);overflow:hidden}
+.meter .fill{height:100%;background:var(--teal);width:0}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--soft);margin-bottom:6px}
+.key span::before{content:"";display:inline-block;width:18px;border-top:2px solid var(--c);vertical-align:middle;margin-right:6px}
+.key .d::before{border-top-style:dashed}
+.note{font-size:13px;color:var(--soft);margin:10px 0 0;max-width:75ch}
+footer .shell{padding-block:0 28px;font-size:13px;color:var(--soft)}
+</style>
+</head>
+<body>
+<header><div class="shell">
+  <h1>Analizador de <em>Fourier</em></h1>
+  <span class="tag">señales escalonadas · f(t) = a₀ + Σ [aₙ cos nω₀t + bₙ sen nω₀t]</span>
+</div></header>
+
+<main class="shell">
+  <section class="card" aria-labelledby="h1s">
+    <div class="step"><b>1</b><h2 id="h1s">Define la función escalonada y mírala</h2></div>
+    <div class="split">
+      <div>
+        <label class="f" for="ej">Ejemplo
+          <select id="ej"></select>
+        </label>
+        <table class="steps" aria-label="Escalones">
+          <thead><tr><th></th><th>Valor</th><th>Desde t =</th><th>Hasta t =</th><th></th></tr></thead>
+          <tbody id="tb"></tbody>
+        </table>
+        <div class="bar"><button type="button" id="mas" class="main">+ Escalón</button><button type="button" id="limpiar">Empezar de cero</button></div>
+        <p class="msg" id="msg" role="alert"></p>
+        <p class="help">Valores válidos: <code>2</code>, <code>-1/3</code>, <code>pi</code>, <code>-pi/2</code>, <code>2pi/3</code>. Cada escalón empieza donde termina el anterior; un periodo va del primer “desde” al último “hasta”.</p>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div>
+        <div class="math" id="def"></div>
+        <div class="plot"><canvas id="g1" role="img" aria-label="Gráfica de la función escalonada en tres periodos"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h2s">
+    <div class="step"><b>2</b><h2 id="h2s">Coeficientes de Fourier</h2></div>
+    <div class="math" id="formulas"></div>
+    <p class="cap">Integral de cada escalón</p>
+    <div class="math" id="tramos"></div>
+    <p class="cap">Resultado</p>
+    <div class="res"><div class="math" id="r0"></div><div class="math" id="ra"></div><div class="math" id="rb"></div></div>
+    <div class="split even" style="margin-top:16px">
+      <div>
+        <p class="cap">Primeros coeficientes</p>
+        <div class="scroll"><table class="vals"><thead><tr><th>n</th><th>aₙ</th><th>bₙ</th><th>Aₙ = √(aₙ²+bₙ²)</th></tr></thead><tbody id="vals"></tbody></table></div>
+      </div>
+      <div>
+        <p class="cap">Espectro de amplitudes Aₙ</p>
+        <div class="plot"><canvas id="g2" role="img" aria-label="Gráfica de barras de la amplitud de cada armónico"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h3s">
+    <div class="step"><b>3</b><h2 id="h3s">Serie de Fourier</h2></div>
+    <div class="math" id="s1"></div>
+    <div class="math" id="s2"></div>
+    <p class="cap">Desarrollada</p>
+    <div class="math" id="s3"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h4s">
+    <div class="step"><b>4</b><h2 id="h4s">Función contra serie truncada</h2></div>
+    <div class="nctl">
+      <button type="button" id="menos" aria-label="Quitar un armónico">−</button>
+      <input type="number" id="n" min="1" max="999" step="1" value="7" aria-label="Número de armónicos n">
+      <button type="button" id="mas1" aria-label="Agregar un armónico">+</button>
+      <input type="range" id="nr" min="1" max="150" step="1" value="7" aria-label="Número de armónicos n">
+      <button type="button" id="play">Animar de 1 a 60</button>
+      <div class="meter"><span id="energia">Energía reconstruida</span><div class="track"><div class="fill" id="fill"></div></div></div>
+    </div>
+    <div class="key"><span class="d" style="--c:var(--amber)">f(t)</span><span style="--c:var(--teal)">S<sub>n</sub>(t)</span><span>● promedio en cada salto</span></div>
+    <div class="plot tall"><canvas id="g3" role="img" aria-label="Función escalonada y su serie de Fourier truncada en n armónicos"></canvas></div>
+    <p class="note">La energía reconstruida usa la identidad de Parseval: compara a₀² + ½Σ(aₙ² + bₙ²) con el valor medio de f². Llega a 100 % solo cuando n tiende a infinito; en los saltos queda el sobrepaso de Gibbs.</p>
+  </section>
+</main>
+<footer><div class="shell">Proyecto: Calculadora y graficadora de Series de Fourier · Matemáticas Avanzadas</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+"use strict";
+const PI = Math.PI, $ = id => document.getElementById(id);
+
+/* ===== Lectura segura de números con π ===== */
+function leer(src){
+  const s = String(src).trim().toLowerCase().replace(/π/g, "pi").replace(/−/g, "-").replace(/,/g, ".");
+  if(!s) throw new Error("está vacío");
+  const tk = []; const re = /\s*(\d+\.?\d*|\.\d+|pi|sqrt|[-+*\/^()])/y; let i = 0;
+  while(i < s.length){ re.lastIndex = i; const m = re.exec(s); if(!m) throw new Error("tiene un símbolo no válido"); tk.push(m[1]); i = re.lastIndex; }
+  let p = 0; const ver = () => tk[p], tomar = () => tk[p++];
+  const inicia = t => t === "(" || t === "pi" || t === "sqrt" || /^[\d.]/.test(t);
+  const suma = () => { let v = prod(); while(ver() === "+" || ver() === "-"){ const o = tomar(), w = prod(); v = o === "+" ? v + w : v - w; } return v; };
+  const prod = () => { let v = signo(); for(;;){ const t = ver(); if(t === "*" || t === "/"){ tomar(); const w = signo(); v = t === "*" ? v * w : v / w; } else if(t !== undefined && inicia(t)) v *= pot(); else return v; } };
+  const signo = () => ver() === "-" ? (tomar(), -signo()) : ver() === "+" ? (tomar(), signo()) : pot();
+  const pot = () => { const b = atomo(); return ver() === "^" ? (tomar(), Math.pow(b, signo())) : b; };
+  const atomo = () => {
+    const t = tomar();
+    if(t === undefined) throw new Error("está incompleto");
+    if(t === "("){ const v = suma(); if(tomar() !== ")") throw new Error("le falta “)”"); return v; }
+    if(t === "pi") return PI;
+    if(t === "sqrt"){ if(tomar() !== "(") throw new Error("sqrt lleva paréntesis"); const v = suma(); if(tomar() !== ")") throw new Error("le falta “)”"); return Math.sqrt(v); }
+    const v = parseFloat(t); if(isNaN(v)) throw new Error("tiene un símbolo no válido"); return v;
+  };
+  const v = suma(); if(p < tk.length) throw new Error("sobra “" + tk[p] + "”"); if(!isFinite(v)) throw new Error("no es un número finito"); return v;
+}
+
+/* ===== Números exactos ===== */
+function frac(v, Q = 24){ for(let q = 1; q <= Q; q++){ const p = Math.round(v * q); if(Math.abs(p / q - v) < 1e-9 * Math.max(1, Math.abs(v))) return [p, q]; } return null; }
+const corto = v => String(parseFloat(v.toPrecision(6)));
+function fr(p, q, arriba = "", abajo = ""){ const s = p < 0 ? "-" : ""; p = Math.abs(p); const num = (p === 1 && arriba ? "" : p) + arriba; return (q === 1 && !abajo) ? s + num : s + "\\frac{" + num + "}{" + (q === 1 ? "" : q) + abajo + "}"; }
+function T(v){
+  if(Math.abs(v) < 1e-12) return "0";
+  let r = frac(v, 12); if(r && Math.abs(r[0]) <= 999) return fr(r[0], r[1]);
+  r = frac(v / PI, 12); if(r && Math.abs(r[0]) <= 999) return fr(r[0], r[1], "\\pi");
+  r = frac(v * PI, 12); if(r && Math.abs(r[0]) <= 999) return fr(r[0], r[1], "", "\\pi");
+  return corto(v);
+}
+function txt(v){ if(Math.abs(v) < 1e-12) return "0"; let r = frac(v, 12); if(r) return r[1] === 1 ? "" + r[0] : r[0] + "/" + r[1];
+  r = frac(v / PI, 12); if(r){ const [p, q] = r; return (p === 1 ? "" : p === -1 ? "-" : p) + "pi" + (q > 1 ? "/" + q : ""); } return corto(v); }
+const bonito = s => s.replace(/pi/g, "π").replace(/-/g, "−");
+
+/* ===== Ejemplos ===== */
+const EJ = [
+  {n:"Onda cuadrada de amplitud 2 en (−π, π)", s:[["-2","-pi","0"],["2","0","pi"]]},
+  {n:"Tren de pulsos con 25 % de ciclo útil, T = 4", s:[["1","0","1"],["0","1","4"]]},
+  {n:"Señal de tres niveles −1, 0, 1 en (−3, 3)", s:[["-1","-3","-1"],["0","-1","1"],["1","1","3"]]},
+  {n:"Escalón unitario en (−1, 1)", s:[["0","-1","0"],["1","0","1"]]},
+  {n:"Escalones 1, 3, 1 en (0, 2π)", s:[["1","0","2pi/3"],["3","2pi/3","4pi/3"],["1","4pi/3","2pi"]]}
+];
+EJ.forEach((e, i) => { const o = document.createElement("option"); o.value = i; o.textContent = e.n; $("ej").appendChild(o); });
+let filas = [];
+function cargar(i){ filas = EJ[i].s.map(([v, d, h]) => ({v, d, h})); pintarFilas(); calcular(); }
+$("ej").addEventListener("change", e => cargar(+e.target.value));
+$("limpiar").addEventListener("click", () => { filas = [{v:"1", d:"0", h:"1"}]; pintarFilas(); calcular(); $("v0").focus(); });
+$("mas").addEventListener("click", () => {
+  const u = filas[filas.length - 1]; let ini = 0, w = 1;
+  try{ ini = leer(u.h); w = Math.max(1e-9, leer(u.h) - leer(u.d)); }catch(e){}
+  filas.push({v:"0", d:u ? u.h : "0", h:txt(ini + w)}); pintarFilas(); calcular(); $("v" + (filas.length - 1)).focus();
+});
+
+function pintarFilas(){
+  const tb = $("tb"); tb.innerHTML = "";
+  filas.forEach((f, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="k">${i + 1}</td>
+      <td><input type="text" id="v${i}" aria-label="Escalón ${i + 1}: valor" spellcheck="false" autocomplete="off"></td>
+      <td><input type="text" id="d${i}" aria-label="Escalón ${i + 1}: desde" spellcheck="false" autocomplete="off"></td>
+      <td><input type="text" id="h${i}" aria-label="Escalón ${i + 1}: hasta" spellcheck="false" autocomplete="off"></td>
+      <td><button type="button" class="x" aria-label="Quitar escalón ${i + 1}"${filas.length < 2 ? " hidden" : ""}>×</button></td>`;
+    tb.appendChild(tr);
+    ["v", "d", "h"].forEach(k => {
+      const el = tr.querySelector("#" + k + i); el.value = f[k];
+      el.addEventListener("input", () => {
+        f[k] = el.value;
+        if(k === "h" && filas[i + 1]){ filas[i + 1].d = el.value; $("d" + (i + 1)).value = el.value; }   /* el siguiente escalón empieza aquí */
+        if(k === "d" && filas[i - 1]){ filas[i - 1].h = el.value; $("h" + (i - 1)).value = el.value; }
+        programar();
+      });
+    });
+    tr.querySelector("button").addEventListener("click", () => { filas.splice(i, 1); pintarFilas(); calcular(); });
+  });
+}
+let raf = 0; const programar = () => { if(!raf) raf = requestAnimationFrame(() => { raf = 0; calcular(); }); };
+
+/* ===== Modelo ===== */
+let S = null;
+function modelo(){
+  document.querySelectorAll("input.bad").forEach(e => e.classList.remove("bad"));
+  const mal = (id, m) => { $(id).classList.add("bad"); throw new Error(m); };
+  const x = [], c = [];
+  filas.forEach((f, i) => {
+    let v, d, h;
+    try{ v = leer(f.v); }catch(e){ mal("v" + i, `Escalón ${i + 1}: el valor ${e.message}.`); }
+    try{ d = leer(f.d); }catch(e){ mal("d" + i, `Escalón ${i + 1}: “desde” ${e.message}.`); }
+    try{ h = leer(f.h); }catch(e){ mal("h" + i, `Escalón ${i + 1}: “hasta” ${e.message}.`); }
+    if(h <= d) mal("h" + i, `Escalón ${i + 1}: “hasta” tiene que ser mayor que “desde”.`);
+    if(i === 0) x.push(d);
+    else if(Math.abs(d - x[x.length - 1]) > 1e-9) mal("d" + i, `Escalón ${i + 1}: debe empezar en ${bonito(txt(x[x.length - 1]))}, donde termina el escalón ${i}.`);
+    x.push(h); c.push(v);
+  });
+  const a = x[0], b = x[x.length - 1], P = b - a, w0 = 2 * PI / P;
+  return {x, c, a, b, P, w0, L: P / 2, conPi: !!frac(P / PI, 12) && !frac(P, 12)};
+}
+/* aₙ = (2/T)∫ f cos(nω₀t) dt = (1/nπ) Σ cᵢ [sen(nω₀tᵢ) − sen(nω₀tᵢ₋₁)]   (bₙ análogo con cosenos) */
+function coef(m, n){
+  const k = n * m.w0; let A = 0, B = 0;
+  for(let i = 0; i < m.c.length; i++){ A += m.c[i] * (Math.sin(k * m.x[i + 1]) - Math.sin(k * m.x[i])); B += m.c[i] * (Math.cos(k * m.x[i]) - Math.cos(k * m.x[i + 1])); }
+  A /= n * PI; B /= n * PI;
+  return [Math.abs(A) < 1e-13 ? 0 : A, Math.abs(B) < 1e-13 ? 0 : B];
+}
+function hasta(m, N){ while(m.an.length <= N){ const [A, B] = coef(m, m.an.length); m.an.push(A); m.bn.push(B); } }
+
+/* Forma cerrada: trig(nω₀tᵢ) con tᵢ/T racional → ángulos 2nπ·p/q reducidos */
+function llave(tipo, r){         /* r = tᵢ / (T/2), el ángulo es nπr */
+  const R = frac(r, 24);
+  if(R){
+    let [p, q] = R;
+    if(q === 1) return tipo === "sin" ? null : {k: p % 2 === 0 ? "1" : "(-1)^n", s: 1};
+    p = ((p % (2 * q)) + 2 * q) % (2 * q); if(p > q) p -= 2 * q;
+    let s = 1; if(p < 0){ p = -p; if(tipo === "sin") s = -1; }
+    return {k: "\\" + tipo + "\\frac{" + (p === 1 ? "" : p) + "n\\pi}{" + q + "}", s};
+  }
+  let w = PI * r, s = 1; if(w < 0){ w = -w; if(tipo === "sin") s = -1; }
+  return {k: "\\" + tipo + "(" + corto(w) + "n)", s};
+}
+function cerrada(m, tipo){
+  const mapa = new Map();
+  m.x.forEach((t, j) => {
+    const izq = j > 0 ? m.c[j - 1] : 0, der = j < m.c.length ? m.c[j] : 0;
+    const d = tipo === "sin" ? izq - der : der - izq;
+    if(Math.abs(d) < 1e-14) return;
+    const l = llave(tipo, t / m.L); if(!l) return;
+    mapa.set(l.k, (mapa.get(l.k) || 0) + l.s * d);
+  });
+  const orden = k => k === "1" ? 0 : k === "(-1)^n" ? 1 : 2;
+  const t = [...mapa].filter(([, v]) => Math.abs(v) > 1e-12).sort((u, v) => orden(u[0]) - orden(v[0]));
+  if(!t.length) return "0";
+  const pre = k => { let r = frac(k, 12); if(r) return "\\frac{" + r[0] + "}{" + (r[1] === 1 ? "" : r[1]) + "n\\pi}"; r = frac(k / PI, 12); if(r) return "\\frac{" + r[0] + "}{" + (r[1] === 1 ? "" : r[1]) + "n}"; return "\\frac{" + corto(k) + "}{n\\pi}"; };
+  if(t.length === 1){ const [k, v] = t[0]; return (v < 0 ? "-" : "") + pre(Math.abs(v)) + (k === "1" ? "" : k); }
+  let g = Math.abs(t[0][1]); if(!t.every(([, v]) => Math.abs(v / g - Math.round(v / g)) < 1e-9)) g = 1;
+  return pre(g) + "\\left[" + t.map(([k, v], i) => { const q = v / g, a = Math.abs(q); return (q < 0 ? "-" : i ? "+" : "") + (k === "1" ? T(a) : Math.abs(a - 1) < 1e-12 ? "" : T(a)) + (k === "1" ? "" : k); }).join("") + "\\right]";
+}
+function w0tex(m){ return T(m.w0); }
+function argu(m, n){ /* nω₀t */
+  const w = m.w0;
+  if(n === "n"){ const s = T(w); return (s === "1" ? "" : s.startsWith("\\frac") ? s : s) + (s === "1" ? "nt" : "\\,nt"); }
+  const s = T(n * w); return (s === "1" ? "" : s + "\\,") + "t";
+}
+
+/* ===== Pantalla ===== */
+function K(el, s){ try{ if(window.katex){ katex.render(s, el, {displayMode: true, throwOnError: false}); return; } }catch(e){} el.textContent = s; }
+function calcular(){
+  try{ S = modelo(); $("msg").textContent = ""; }catch(e){ $("msg").textContent = e.message; return; }
+  const m = S; m.an = [0]; m.bn = [0];
+  m.a0 = m.c.reduce((s, v, i) => s + v * (m.x[i + 1] - m.x[i]), 0) / m.P;
+  m.f2 = m.c.reduce((s, v, i) => s + v * v * (m.x[i + 1] - m.x[i]), 0) / m.P;
+  hasta(m, 150);
+  m.aCero = m.an.every(v => Math.abs(v) < 1e-10); m.bCero = m.bn.every(v => Math.abs(v) < 1e-10);
+  m.aTex = m.aCero ? "0" : cerrada(m, "sin"); m.bTex = m.bCero ? "0" : cerrada(m, "cos");
+
+  $("chips").innerHTML = [["T", bonito(txt(m.P))], ["ω₀ = 2π/T", bonito(txt(m.w0))], ["periodo", "(" + bonito(txt(m.a)) + ", " + bonito(txt(m.b)) + ")"],
+    ["simetría", m.bCero && !m.aCero ? "par" : m.aCero && Math.abs(m.a0) < 1e-12 && !m.bCero ? "impar" : m.aCero && !m.bCero ? "impar + constante" : "ninguna"]]
+    .map(([k, v]) => `<span class="chip"><i>${k}</i> ${v}</span>`).join("");
+
+  K($("def"), "f(t)=\\begin{cases}" + m.c.map((v, i) => T(v) + ", & " + T(m.x[i]) + "<t<" + T(m.x[i + 1])).join("\\\\") + "\\end{cases}");
+
+  const W = w0tex(m);
+  K($("formulas"), "a_0=\\frac{1}{T}\\int_{" + T(m.a) + "}^{" + T(m.b) + "}f(t)\\,dt\\qquad a_n=\\frac{2}{T}\\int_{" + T(m.a) + "}^{" + T(m.b) + "}f(t)\\cos(n\\omega_0t)\\,dt\\qquad b_n=\\frac{2}{T}\\int_{" + T(m.a) + "}^{" + T(m.b) + "}f(t)\\sin(n\\omega_0t)\\,dt\\qquad T=" + T(m.P) + ",\\ \\omega_0=" + W);
+  const lin = m.c.map((v, i) => {
+    const d = T(m.x[i]), h = T(m.x[i + 1]), V = T(v);
+    return "\\text{Escalón " + (i + 1) + ":}&\\int_{" + d + "}^{" + h + "}" + V + "\\,dt=" + T(v * (m.x[i + 1] - m.x[i])) +
+      "\\\\ &\\int_{" + d + "}^{" + h + "}" + V + "\\cos(n\\omega_0t)\\,dt=\\frac{" + V + "}{n\\omega_0}\\Big[\\sin(n\\omega_0t)\\Big]_{" + d + "}^{" + h + "}" +
+      "\\\\ &\\int_{" + d + "}^{" + h + "}" + V + "\\sin(n\\omega_0t)\\,dt=-\\frac{" + V + "}{n\\omega_0}\\Big[\\cos(n\\omega_0t)\\Big]_{" + d + "}^{" + h + "}";
+  });
+  K($("tramos"), "\\begin{aligned}" + lin.join("\\\\[4pt]") + "\\end{aligned}");
+  K($("r0"), "a_0=\\frac{1}{" + T(m.P) + "}\\left(" + m.c.map((v, i) => T(v * (m.x[i + 1] - m.x[i]))).join("+").replace(/\+-/g, "-") + "\\right)=" + T(m.a0));
+  K($("ra"), "a_n=" + m.aTex);
+  K($("rb"), "b_n=" + m.bTex);
+
+  K($("s1"), "f(t)=a_0+\\sum_{n=1}^{\\infty}\\Big[a_n\\cos(n\\omega_0t)+b_n\\sin(n\\omega_0t)\\Big],\\qquad \\omega_0=" + W);
+  const z = argu(m, "n"), partes = [];
+  if(!m.aCero) partes.push("\\left(" + m.aTex + "\\right)\\cos(" + z + ")");
+  if(!m.bCero) partes.push("\\left(" + m.bTex + "\\right)\\sin(" + z + ")");
+  const c0 = Math.abs(m.a0) < 1e-12 ? "" : T(m.a0);
+  K($("s2"), "f(t)=" + (c0 || (partes.length ? "" : "0")) + (partes.length ? (c0 ? "+" : "") + "\\sum_{n=1}^{\\infty}" + (partes.length > 1 ? "\\Big[" + partes.join("+") + "\\Big]" : partes[0]) : ""));
+  const ex = c0 ? [c0] : [];
+  for(let n = 1; n <= 150 && ex.length < 6; n++) for(const [tipo, v] of [["cos", m.an[n]], ["sin", m.bn[n]]]){
+    if(Math.abs(v) < 1e-10 || ex.length >= 6) continue;
+    const a = Math.abs(v); ex.push((v < 0 ? "-" : ex.length ? "+" : "") + (Math.abs(a - 1) < 1e-12 ? "" : T(a)) + "\\" + tipo + "(" + argu(m, n) + ")");
+  }
+  K($("s3"), "f(t)=" + (ex.length ? ex.join("") + "+\\cdots" : "0"));
+  cambiarN();
+}
+
+/* ===== Gráficas (Chart.js) ===== */
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const charts = {};
+function etiquetaPi(v){ const r = frac(v / PI, 8); if(!r) return corto(v); const [p, q] = r; if(p === 0) return "0"; return (p === 1 ? "" : p === -1 ? "−" : String(p).replace("-", "−")) + "π" + (q > 1 ? "/" + q : ""); }
+function marcas(m, x0, x1){
+  let paso;
+  if(m.conPi) paso = [0.25, 0.5, 1, 2, 4, 8].map(s => s * PI).find(s => (x1 - x0) / s <= 12) || 16 * PI;
+  else { const r = (x1 - x0) / 9, p = Math.pow(10, Math.floor(Math.log10(r))), q = r / p; paso = (q < 1.5 ? 1 : q < 3 ? 2 : q < 7 ? 5 : 10) * p; }
+  const out = []; for(let v = Math.ceil(x0 / paso - 1e-9) * paso; v <= x1 + 1e-9; v += paso) out.push({value: v}); return out;
+}
+function ejeX(m, x0, x1){
+  return {type: "linear", min: x0, max: x1, grid: {color: css("--rule")}, border: {color: css("--soft")},
+    afterBuildTicks: ax => { ax.ticks = marcas(m, x0, x1); },
+    ticks: {color: css("--soft"), font: {family: "IBM Plex Mono"}, maxRotation: 0, callback: v => m.conPi ? etiquetaPi(v) : corto(v).replace("-", "−")}};
+}
+const ejeY = () => ({grid: {color: css("--rule")}, border: {color: css("--soft")}, ticks: {color: css("--soft"), font: {family: "IBM Plex Mono"}, callback: v => corto(v).replace("-", "−")}});
+function puntosF(m){
+  const pts = [];
+  for(let k = -1; k <= 1; k++){ m.c.forEach((v, i) => { pts.push({x: m.x[i] + k * m.P, y: v}, {x: m.x[i + 1] + k * m.P, y: v}, {x: m.x[i + 1] + k * m.P, y: null}); }); }
+  return pts;
+}
+function sn(m, t, N){
+  let s = m.a0; const th = m.w0 * t, c1 = Math.cos(th), s1 = Math.sin(th); let c = c1, si = s1;
+  for(let n = 1; n <= N; n++){ s += m.an[n] * c + m.bn[n] * si; const nc = c * c1 - si * s1; si = si * c1 + c * s1; c = nc; }
+  return s;
+}
+function grafica(id, cfg){ if(!window.Chart) return; if(charts[id]) charts[id].destroy(); charts[id] = new Chart($(id), cfg); }
+const base = () => ({animation: false, responsive: true, maintainAspectRatio: false, interaction: {mode: "nearest", axis: "x", intersect: false},
+  plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => c.dataset.label + ": " + (c.parsed.y === null ? "" : c.parsed.y.toFixed(4))}}}});
+
+function cambiarN(){
+  const m = S; if(!m) return;
+  const N = Math.max(1, Math.min(999, Math.round(+$("n").value) || 1)); $("n").value = N; $("nr").value = Math.min(150, N);
+  hasta(m, N);
+  const x0 = m.a - m.P, x1 = m.b + m.P;
+
+  /* Objetivo 1 */
+  grafica("g1", {type: "line", data: {datasets: [{label: "f(t)", data: puntosF(m), borderColor: css("--amber"), borderWidth: 2.5, pointRadius: 0, spanGaps: false, tension: 0}]},
+    options: {...base(), scales: {x: ejeX(m, x0, x1), y: ejeY()}}});
+
+  /* Tabla y espectro */
+  const f6 = v => (Math.abs(v) < 5e-13 ? "0" : v.toFixed(6)).replace("-", "−");
+  let h = ""; const lim = Math.min(N, 40), amp = [];
+  for(let n = 1; n <= lim; n++){ const A = Math.hypot(m.an[n], m.bn[n]); amp.push(A); h += `<tr><td>${n}</td><td>${f6(m.an[n])}</td><td>${f6(m.bn[n])}</td><td>${f6(A)}</td></tr>`; }
+  $("vals").innerHTML = h;
+  grafica("g2", {type: "bar", data: {labels: amp.map((_, i) => i + 1), datasets: [{label: "Aₙ", data: amp, backgroundColor: css("--bar"), borderRadius: 3, maxBarThickness: 22}]},
+    options: {...base(), interaction: {mode: "index", intersect: false}, scales: {x: {grid: {display: false}, ticks: {color: css("--soft"), font: {family: "IBM Plex Mono"}}, title: {display: true, text: "n", color: css("--soft")}}, y: {...ejeY(), beginAtZero: true}}}});
+
+  /* Objetivo 4 */
+  const pasos = 900, serie = [];
+  for(let k = 0; k <= pasos; k++){ const t = x0 + (x1 - x0) * k / pasos; serie.push({x: t, y: sn(m, t, N)}); }
+  const medios = [];
+  for(let k = -1; k <= 1; k++) for(let j = 0; j < m.x.length; j++){
+    const izq = j > 0 ? m.c[j - 1] : m.c[m.c.length - 1], der = j < m.c.length ? m.c[j] : m.c[0];
+    const t = m.x[j] + k * m.P; if(Math.abs(izq - der) > 1e-12 && t >= x0 - 1e-9 && t <= x1 + 1e-9) medios.push({x: t, y: (izq + der) / 2});
+  }
+  grafica("g3", {type: "line", data: {datasets: [
+      {label: "f(t)", data: puntosF(m), borderColor: css("--amber"), borderWidth: 2, borderDash: [6, 4], pointRadius: 0, spanGaps: false, tension: 0, order: 2},
+      {label: "S" + N + "(t)", data: serie, borderColor: css("--teal"), borderWidth: 2, pointRadius: 0, tension: 0, order: 1},
+      {label: "promedio", data: medios, showLine: false, pointRadius: 4.5, pointBackgroundColor: css("--card"), pointBorderColor: css("--amber"), pointBorderWidth: 2, order: 0}]},
+    options: {...base(), scales: {x: ejeX(m, x0, x1), y: ejeY()}}});
+
+  let e = m.a0 * m.a0; for(let n = 1; n <= N; n++) e += (m.an[n] ** 2 + m.bn[n] ** 2) / 2;
+  const pct = m.f2 > 0 ? Math.min(100, 100 * e / m.f2) : 100;
+  $("energia").textContent = `Energía reconstruida con n = ${N}: ${pct.toFixed(2)} %`; $("fill").style.width = pct + "%";
+}
+$("n").addEventListener("input", () => { if(+$("n").value >= 1) cambiarN(); });
+$("nr").addEventListener("input", e => { $("n").value = e.target.value; cambiarN(); });
+$("menos").addEventListener("click", () => { $("n").value = Math.max(1, +$("n").value - 1); cambiarN(); });
+$("mas1").addEventListener("click", () => { $("n").value = +$("n").value + 1; cambiarN(); });
+let timer = null;
+$("play").addEventListener("click", () => {
+  if(timer){ clearInterval(timer); timer = null; $("play").textContent = "Animar de 1 a 60"; return; }
+  $("n").value = 1; cambiarN(); $("play").textContent = "Detener";
+  timer = setInterval(() => { const v = +$("n").value + 1; if(v > 60){ clearInterval(timer); timer = null; $("play").textContent = "Animar de 1 a 60"; return; } $("n").value = v; cambiarN(); },
+    matchMedia("(prefers-reduced-motion: reduce)").matches ? 400 : 140);
+});
+try{ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", cambiarN); }catch(e){}
+
+cargar(0);
+</script>
+</body>
+</html>
